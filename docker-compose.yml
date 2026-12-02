@@ -9,6 +9,11 @@ services:
     user: "1001:1001"
     restart: unless-stopped
     env_file: server/.env
+    # Public resolvers: the host's default DNS occasionally fails to resolve the telebirr gateway (EAI_AGAIN).
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
+      - 9.9.9.9
     environment:
       HOST: 0.0.0.0
       PORT: "3100"
