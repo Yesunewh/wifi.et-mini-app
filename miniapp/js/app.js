@@ -383,37 +383,61 @@
     Api.setToken(r.token); S.user = r.user;
     await loadAll();
     S.screen = "home"; render();
-    if (!S.me.user.msisdn) { S.sheet = "phone"; render(); }
+    if (!S.me.user.msisdn) { S.sheet = "phone"; render(); return; }
+    resumePending();
   }
   Api.onAuthLost(() => { toast("Your session ended. Reopening…"); setTimeout(boot, 800); });
 
   /* ---------- purchase ---------- */
+  // telebirr reloads our page after its checkout, so remember the order being paid and resume after a reload.
+  const PENDING = "wifiet.pendingOrder";
+  function savePending(orderId) { try { localStorage.setItem(PENDING, JSON.stringify({ orderId, at: Date.now() })); } catch { /* storage unavailable */ } }
+  function takePending() {
+    try {
+      const v = JSON.parse(localStorage.getItem(PENDING) || "null");
+      return v && v.orderId && Date.now() - v.at < 30 * 60 * 1000 ? v.orderId : null;
+    } catch { return null; }
+  }
+  function clearPending() { try { localStorage.removeItem(PENDING); } catch { /* storage unavailable */ } }
+
   async function pay() {
     if (!S.me.user.msisdn) { S.sheet = "phone"; render(); return; }
     S.sheet = "paying"; render();
     let order;
     try { order = await Api.createOrder(S.sel); }
     catch (e) { S.sheet = null; toast(e.message); return; }
+    savePending(order.orderId);
     let result;
     if (Bridge.inSuperApp()) result = await Bridge.startPay(order.rawRequest);
     else if (S.dev) { await sleep(700); result = { paid: (await Api.devPay(order.orderId)).resultCode === "1" }; }
+    await confirmOrder(order.orderId, result);
+  }
+
+  /** Poll our server (which confirms with telebirr) until the code is issued. */
+  async function confirmOrder(orderId, result) {
     S.sheet = "confirming"; render();
-    // The server confirms with telebirr; poll until the code is issued.
     // paid=null: telebirr's H5 checkout callback carries no result, so give the server time to confirm.
     const tries = result && result.paid !== false ? 20 : 3;
     for (let i = 0; i < tries; i++) {
       let o;
-      try { o = (await Api.order(order.orderId)).order; } catch { o = null; }
-      if (o && o.status === "FULFILLED") return done(o);
+      try { o = (await Api.order(orderId)).order; } catch { o = null; }
+      if (o && o.status === "FULFILLED") { clearPending(); return done(o); }
       if (o && o.status === "FAILED") break;
-      if (o && o.status === "PAID" && i >= tries - 1) return done(o);
+      if (o && o.status === "PAID" && i >= tries - 1) { clearPending(); return done(o); }
       await sleep(1500);
     }
+    clearPending();
     S.sheet = null;
     toast(result && result.paid ? "We're confirming your payment. Your code will arrive by SMS."
       : result && result.paid === null ? "We couldn't confirm the payment yet. If you paid, your code will appear in My Wi-Fi and by SMS."
       : "Payment not completed. You have not been charged.");
     refreshMe();
+  }
+
+  /** After telebirr reloads the page: pick up the order that was being paid. */
+  async function resumePending() {
+    const orderId = takePending();
+    if (orderId) await confirmOrder(orderId, { paid: null });
   }
   async function done(o) {
     S.last = o; S.sheet = null; S.screen = "success"; render();

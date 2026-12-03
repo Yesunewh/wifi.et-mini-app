@@ -70,6 +70,7 @@ function createApp(cfg, { log = console, memoryDb = false, telebirr: tbOverride 
     insertUser: db.prepare("INSERT INTO users (open_id, msisdn, name) VALUES (?, ?, ?)"),
     updateUser: db.prepare("UPDATE users SET msisdn = COALESCE(?, msisdn), name = COALESCE(?, name) WHERE id = ?"),
     ordersOf: db.prepare("SELECT * FROM orders WHERE user_id = ? AND status IN ('FULFILLED','REFUNDED') ORDER BY created_at DESC, id DESC LIMIT 200"),
+    recentUnsettled: db.prepare("SELECT * FROM orders WHERE user_id = ? AND status IN ('PAYING','PAID') AND created_at > datetime('now', '-30 minutes') ORDER BY id DESC LIMIT 3"),
     messagesOf: db.prepare("SELECT * FROM messages WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 100"),
     unread: db.prepare("SELECT COUNT(*) AS n FROM messages WHERE user_id = ? AND read = 0"),
     businessOf: db.prepare("SELECT * FROM businesses WHERE user_id = ?"),
@@ -159,10 +160,15 @@ function createApp(cfg, { log = console, memoryDb = false, telebirr: tbOverride 
     q.updateUser.run(msisdn, null, req.user.id);
     res.json({ user: publicUser(q.userById.get(req.user.id)) });
   });
-  app.get("/api/me/passes", requireUser, (req, res) => {
+  app.get("/api/me/passes", requireUser, asyncH(async (req, res) => {
+    // telebirr reloads the page after its checkout, which can cut the app's wait short. Settle the
+    // customer's recent unconfirmed orders here (confirmed with telebirr) so a paid order always shows up.
+    for (const o of q.recentUnsettled.all(req.user.id)) {
+      try { await orders.refresh(o); } catch (e) { log.warn(`[passes] refresh ${o.merch_order_id}: ${e.message}`); }
+    }
     const list = q.ordersOf.all(req.user.id).map(passView);
     res.json({ active: list.filter((p) => p.state === "active"), history: list });
-  });
+  }));
   app.get("/api/me/messages", requireUser, (req, res) => {
     res.json({ messages: q.messagesOf.all(req.user.id).map((m) => ({ id: m.id, title: m.title, body: m.body, tag: m.tag, icon: m.icon, read: !!m.read, at: m.created_at })) });
   });

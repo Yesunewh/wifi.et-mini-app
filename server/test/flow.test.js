@@ -150,3 +150,27 @@ test("business: KYC → admin approval → sales request", async (t) => {
   const leads = await s.call("GET", "/api/admin/leads", null, admin);
   assert.deepEqual(JSON.parse(leads.body.leads[0].formats), ["Video ad"]);
 });
+
+test("telebirr reloads the page after checkout: reopening My Wi-Fi still delivers the paid order's code", async (t) => {
+  const s = await boot();
+  t.after(s.close);
+  const tok = (await s.call("POST", "/api/auth/login", { accessToken: "251911000111" })).body.token;
+  const id = (await s.call("POST", "/api/orders", { packageId: "d500" }, tok)).body.orderId;
+  s.telebirr._pay(id); // paid at telebirr; no notification arrives and the app never polls this order
+  s.db.prepare("UPDATE orders SET created_at = datetime('now', '-10 seconds') WHERE merch_order_id = ?").run(id);
+
+  const passes = await s.call("GET", "/api/me/passes", null, tok);
+  assert.equal(passes.status, 200);
+  assert.equal(passes.body.active.length, 1, "the paid order shows up as an active pass");
+  assert.match(passes.body.active[0].code || passes.body.active[0].voucherCode || JSON.stringify(passes.body.active[0]), /WF-/);
+});
+
+test("an unpaid order is not turned into a pass when My Wi-Fi reloads", async (t) => {
+  const s = await boot();
+  t.after(s.close);
+  const tok = (await s.call("POST", "/api/auth/login", { accessToken: "251911000222" })).body.token;
+  const id = (await s.call("POST", "/api/orders", { packageId: "d500" }, tok)).body.orderId;
+  s.db.prepare("UPDATE orders SET created_at = datetime('now', '-10 seconds') WHERE merch_order_id = ?").run(id);
+  const passes = await s.call("GET", "/api/me/passes", null, tok);
+  assert.equal(passes.body.active.length, 0);
+});
