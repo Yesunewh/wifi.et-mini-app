@@ -365,6 +365,7 @@
     try {
       const [h, p, hs] = await Promise.all([Api.health(), Api.packages(), Api.hotspots()]);
       S.packages = p.packages; S.hotspots = hs.hotspots; S.dev = h.mode === "mock";
+      if (!Bridge.inSuperApp()) await Bridge.waitForBridge(1500);
       if (Bridge.inSuperApp()) {
         const token = await Bridge.getAccessToken();
         await finishLogin(await Api.login(token));
@@ -374,7 +375,7 @@
         S.screen = "blocked"; render(); return;
       }
     } catch (e) {
-      S.error = e.message === "not-in-superapp" ? null : e.message; S.screen = "blocked"; render(); return;
+      S.error = e.message === "not-in-superapp" ? null : `${e.message} [${Bridge.describe()}]`; S.screen = "blocked"; render(); return;
     }
     Bridge.getLocation().then((loc) => { if (loc) { S.here = loc; render(); } });
   }
@@ -398,7 +399,8 @@
     else if (S.dev) { await sleep(700); result = { paid: (await Api.devPay(order.orderId)).resultCode === "1" }; }
     S.sheet = "confirming"; render();
     // The server confirms with telebirr; poll until the code is issued.
-    const tries = result && result.paid ? 20 : 3;
+    // paid=null: telebirr's H5 checkout callback carries no result, so give the server time to confirm.
+    const tries = result && result.paid !== false ? 20 : 3;
     for (let i = 0; i < tries; i++) {
       let o;
       try { o = (await Api.order(order.orderId)).order; } catch { o = null; }
@@ -408,7 +410,9 @@
       await sleep(1500);
     }
     S.sheet = null;
-    toast(result && result.paid ? "We're confirming your payment. Your code will arrive by SMS." : "Payment not completed. You have not been charged.");
+    toast(result && result.paid ? "We're confirming your payment. Your code will arrive by SMS."
+      : result && result.paid === null ? "We couldn't confirm the payment yet. If you paid, your code will appear in My Wi-Fi and by SMS."
+      : "Payment not completed. You have not been charged.");
     refreshMe();
   }
   async function done(o) {
