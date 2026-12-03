@@ -64,3 +64,39 @@ These are an API only; a review screen for the KYC team is still to be built.
 - Move from SQLite to a managed database if volumes require it.
 - Rate limiting at the reverse proxy; restrict `CORS_ORIGINS` if the mini app is served from a fixed origin.
 - Confirm validity periods (24 h / 7 d / 30 d) and advertising prices with the business owner.
+
+## wifi.et platform (Linkyfi) integration
+
+The wifi.et platform runs Linkyfi. Its REST API v1 is at `https://wifi.et/api/v1` (Swagger: `https://wifi.et/API/`,
+guide: `https://wifi.et/guide/API/`). Set `WIFI_ADAPTER=linkyfi` to use it.
+
+**How a purchase becomes Wi-Fi access**
+
+1. telebirr confirms the payment.
+2. The server creates a single Access Token: `POST /accessMethods/tokens?organizationId=…&codeLength=8` with
+   - `configuration.quotaRestriction.dataLimit` = package data in MB (unlimited packages use their fair-use cap),
+   - `configuration.deviceNumberRestriction` = 1 device,
+   - `validUntilTimestamp` = now + package validity + `WIFI_TOKEN_SHELF_DAYS` (unused shelf life),
+   - `networkId` = `WIFI_NETWORK_ID` (the wifi.et SSID), if set.
+3. The returned `code` is sent to the customer (SMS, inbox, My Wi-Fi).
+4. At a hotspot, the customer joins the wifi.et network and enters the code on the captive portal. This needs a
+   Page Flow on the platform with an Internet Access Node that accepts tokens.
+5. On a refund, the token is deleted (`DELETE /accessMethods/tokens?tokenCode=…`).
+
+**Setup on the platform (Portal Management)**
+
+- API management → API keys: create a key with `writeFreeTokenData`, `readFreeTokenData`, `readNetworkData`
+  (and `readUsageData`, `readStatisticsData` for usage later). Optionally restrict it to the server's IP.
+- Note the organisation id and the wifi.et network (SSID) id; `npm run wifi-check` lists the networks.
+- User Journey → Page Flows: make sure the wifi.et SSID's flow lets users log in with a token code.
+- Optional: Advanced properties `sessionPushApiUrl` = `https://<server>/api/wifi/session` to receive session
+  start/stop events (data used). Not built yet.
+
+**Open questions for the platform team**
+
+- Does `validUntilTimestamp` expire the token absolutely, and is there a way to start validity at first login?
+  Today the token lasts validity + shelf life from purchase, so a 24-hour pass bought now can be used for up to 31 days
+  unless the platform enforces the duration. Options: `timeLimit` (minutes) if it counts total time, or the session push
+  API to expire it ourselves.
+- Does `quotaRestriction.dataLimit` count total data across all logins of the token (expected), or per session?
+- Can a QR sticker deep-link to the captive portal with the code pre-filled (automatic login)?
