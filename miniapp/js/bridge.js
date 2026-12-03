@@ -8,7 +8,6 @@
  */
 (function () {
   const cfg = window.WIFIET_CONFIG;
-  let seq = 0;
 
   /** H5 container bridge: Android injects window.consumerapp; iOS may use a WebKit message handler. */
   function h5Bridge() {
@@ -24,22 +23,27 @@
     ((window.viewLayerNative && window.viewLayerNative.invoke) ||
      (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.invoke)));
 
-  /** Call an H5 container function and wait for its callback (or time out). */
+  /**
+   * Call an H5 container function and wait for its callback (or time out).
+   * Uses the callback name from telebirr's documentation (handleinitDataCallback); one call at a time.
+   */
+  const CB = "handleinitDataCallback";
+  let pending = null;
+  window[CB] = function () {
+    const p = pending; pending = null;
+    if (p) { clearTimeout(p.timer); p.resolve(Array.prototype.slice.call(arguments)); }
+  };
   function callH5(functionName, params, timeoutMs) {
     const send = h5Bridge();
     if (!send) return Promise.reject(new Error("not-in-superapp"));
+    if (pending) { clearTimeout(pending.timer); pending.reject(new Error("superseded")); pending = null; }
     return new Promise((resolve, reject) => {
-      const cb = `wifietCb${Date.now()}${++seq}`;
-      const t = setTimeout(() => { delete window[cb]; reject(new Error(`telebirr did not answer (${functionName})`)); }, timeoutMs);
-      window[cb] = function () {
-        clearTimeout(t);
-        delete window[cb];
-        resolve(Array.prototype.slice.call(arguments));
-      };
+      const timer = setTimeout(() => { if (pending && pending.timer === timer) pending = null; reject(new Error(`telebirr did not answer (${functionName})`)); }, timeoutMs);
+      pending = { resolve, reject, timer };
       try {
-        send(JSON.stringify({ functionName, params: Object.assign({}, params, { functionCallBackName: cb }) }));
+        send(JSON.stringify({ functionName, params: Object.assign({}, params, { functionCallBackName: CB }) }));
       } catch (e) {
-        clearTimeout(t); delete window[cb]; reject(e);
+        clearTimeout(timer); pending = null; reject(e);
       }
     });
   }
