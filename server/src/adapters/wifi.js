@@ -67,7 +67,7 @@ function createLinkyfiAdapter(cfg, { log = console } = {}) {
   const call = (method, path, body) => request(method, base + path, { apiKey: w.key, body });
 
   /** Body for POST /accessMethods/tokens for one package (exported for tests). */
-  function tokenBody(pkg, now = Date.now()) {
+  function tokenBody(pkg, now = Date.now(), tokenCode = null) {
     const quotaMb = Math.round(pkg.gb * 1000);
     // The platform token expires at an absolute time. Our packages start at first login,
     // so the token stays usable for the package validity plus an unused shelf life.
@@ -80,6 +80,7 @@ function createLinkyfiAdapter(cfg, { log = console } = {}) {
         quotaRestriction: { dataLimit: quotaMb },          // package data over the token's life, MB
       },
     };
+    if (tokenCode) body.code = tokenCode;
     if (w.networkId) body.networkId = Number(w.networkId);
     const ip = {};
     if (w.downloadKbps) ip.downloadSpeedLimit = w.downloadKbps;
@@ -95,9 +96,11 @@ function createLinkyfiAdapter(cfg, { log = console } = {}) {
 
     async issueVoucher({ orderRef, pkg }) {
       const q = `?organizationId=${encodeURIComponent(w.organizationId)}&codeLength=${w.codeLength}`;
-      // Auto-generated codes can collide (409): retry a couple of times.
+      // We choose the code ourselves (upper case, no 0/O/1/I) so it is easy to read out and type on
+      // the captive portal; the platform's own codes mix upper and lower case. A taken code gives 409: retry.
       for (let attempt = 1; attempt <= 3; attempt++) {
-        const r = await call("POST", `/accessMethods/tokens${q}`, tokenBody(pkg));
+        const ourCode = w.codeSource === "platform" ? null : code(w.codeLength);
+        const r = await call("POST", `/accessMethods/tokens${q}`, tokenBody(pkg, Date.now(), ourCode));
         if (r.status === 201 || r.status === 200) {
           if (!r.body || !r.body.code) throw new Error("wifi.et platform returned no token code");
           log.info(`[wifi:linkyfi] token ${r.body.id || "?"} for ${orderRef}`);

@@ -37,6 +37,7 @@ test("issues a token with the package quota, validity and bearer key", async (t)
   assert.equal(r.url, "/api/v1/accessMethods/tokens?organizationId=42&codeLength=8");
   assert.equal(r.auth, "Bearer lfak-test.secret");
   assert.equal(r.body.networkId, 7);
+  assert.match(r.body.code, /^[A-HJ-NP-Z2-9]{8}$/, "our own readable code is sent");
   assert.equal(r.body.configuration.quotaRestriction.dataLimit, 5000);
   assert.equal(r.body.configuration.deviceNumberRestriction.deviceNumber, 1);
   assert.ok(r.body.configuration.usagesNumber >= 1);

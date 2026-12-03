@@ -56,6 +56,7 @@ function buildConfig(env = process.env) {
       organizationId: env.WIFI_ORGANIZATION_ID || "",
       networkId: env.WIFI_NETWORK_ID || "",
       codeLength: Math.min(20, Math.max(6, Number(env.WIFI_CODE_LENGTH || 8))),
+      codeSource: (env.WIFI_CODE_SOURCE || "ours").toLowerCase(), // ours | platform
       tokenUsages: Math.max(1, Number(env.WIFI_TOKEN_USAGES || 100)),
       devicesPerToken: Math.max(1, Number(env.WIFI_DEVICES_PER_TOKEN || 1)),
       tokenShelfDays: Math.max(0, Number(env.WIFI_TOKEN_SHELF_DAYS || 30)),
