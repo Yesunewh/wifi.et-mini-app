@@ -8,3 +8,5 @@ node_modules/
 .DS_Store
 # telebirr JS SDK is distributed by the developer portal; download it locally
 miniapp/vendor/js-sdk.min.js
+.env.*
+!.env.example
