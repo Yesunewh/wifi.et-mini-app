@@ -95,10 +95,15 @@ function createOrderService({ db, cfg, telebirr, wifi, sms, log = console }) {
     const sig = telebirr.verifyNotification(body);
     q.event.run(merchOrderId || null, "notify", sig === null ? null : sig ? 1 : 0, JSON.stringify(body || {}));
     if (!merchOrderId) return { ok: false, reason: "missing_order_id" };
-    if (sig === false) { log.warn(`[orders] notify for ${merchOrderId}: invalid signature, ignored`); return { ok: false, reason: "bad_signature" }; }
     const order = q.byMerch.get(merchOrderId);
-    if (!order) return { ok: false, reason: "unknown_order" };
+    if (!order) return { ok: false, reason: sig === false ? "bad_signature" : "unknown_order" };
     if (["FULFILLED", "FULFILLING", "REFUNDED"].includes(order.status)) return { ok: true, order };
+    if (sig === false) {
+      // Never trust an unverified notification, but don't drop a real payment either:
+      // ask telebirr directly. A forged notification cannot make queryOrder report a payment.
+      log.warn(`[orders] notify for ${merchOrderId}: signature did not verify; confirming with queryOrder`);
+      return reconcile(order);
+    }
 
     if (sig === true && body.appid === cfg.telebirr.merchantAppId && PAID_STATUSES.has(body.trade_status)) {
       return acceptPayment(order, { paymentOrderId: body.payment_order_id, transId: body.trans_id, amount: body.total_amount });

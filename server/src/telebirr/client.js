@@ -162,7 +162,8 @@ function createTelebirrClient(cfg, { log = console } = {}) {
     /** Verify the signature on a payment notification (only possible with telebirr's public key). */
     verifyNotification(body) {
       if (!t.publicKey) return null; // unknown: caller must confirm with queryOrder
-      return verifyParams(body, t.publicKey, t.signPadding);
+      // telebirr's own signing scheme isn't documented precisely: accept either RSA padding.
+      return verifyParams(body, t.publicKey, t.signPadding) || verifyParams(body, t.publicKey, t.signPadding === "pss" ? "pkcs1" : "pss");
     },
   };
 }
