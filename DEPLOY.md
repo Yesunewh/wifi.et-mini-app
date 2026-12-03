@@ -12,6 +12,11 @@ Live test instance: **https://mini-app-test.wifi.et** (telebirr `mock` mode unti
 | Firewall | ufw allows 80/tcp, 443/tcp, 443/udp for Caddy |
 | Backups | `scripts/backup.sh` daily 03:17 (haile crontab) → `~/backups/wifi-et/`, newest 14 kept |
 
+## First deploy of a checkout
+
+`scripts/fetch-jssdk.sh` installs telebirr's JS SDK into `miniapp/vendor/` (not in git). Without it the web app
+inside telebirr shows "please open this app in telebirr".
+
 ## Update
 
 ```bash
