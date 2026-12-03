@@ -135,6 +135,10 @@ function createOrderService({ db, cfg, telebirr, wifi, sms, log = console }) {
     const r = await telebirr.refund({ merchOrderId: order.merch_order_id, refundRequestNo: order.trans_id || ("R" + order.merch_order_id), amount: amount || order.amount, reason });
     if (r.status === "REFUND_SUCCESS" || r.status === "REFUNDING") {
       db.prepare("UPDATE orders SET status='REFUNDED', updated_at=datetime('now') WHERE id=?").run(order.id);
+      if (order.voucher_code && wifi.revokeVoucher) {
+        try { await wifi.revokeVoucher({ code: order.voucher_code, ref: order.voucher_ref }); }
+        catch (e) { log.error(`[orders] could not revoke Wi-Fi code for ${order.merch_order_id}: ${e.message}`); }
+      }
     }
     return r;
   }

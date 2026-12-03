@@ -14,7 +14,8 @@
     "keys": "node src/tools/generate-keys.js",
     "smoke": "node --disable-warning=ExperimentalWarning src/tools/sandbox-smoke.js",
     "fetch-ca": "node src/tools/fetch-ca.js",
-    "matrix": "node --disable-warning=ExperimentalWarning src/tools/preorder-matrix.js"
+    "matrix": "node --disable-warning=ExperimentalWarning src/tools/preorder-matrix.js",
+    "wifi-check": "node --disable-warning=ExperimentalWarning src/tools/wifi-check.js"
   },
   "dependencies": {
     "express": "^4.21.2"

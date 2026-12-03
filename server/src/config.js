@@ -50,7 +50,19 @@ function buildConfig(env = process.env) {
       ca: readFileIf(env.TELEBIRR_CA_FILE),
       orderTimeoutMin: Math.min(120, Math.max(1, Number(env.TELEBIRR_ORDER_TIMEOUT_MIN || 30))),
     },
-    wifi: { adapter: env.WIFI_ADAPTER || "mock", url: env.WIFI_API_URL || "", key: env.WIFI_API_KEY || "" },
+    wifi: {
+      adapter: env.WIFI_ADAPTER || "mock", url: env.WIFI_API_URL || "", key: env.WIFI_API_KEY || "",
+      // linkyfi (wifi.et platform) settings
+      organizationId: env.WIFI_ORGANIZATION_ID || "",
+      networkId: env.WIFI_NETWORK_ID || "",
+      codeLength: Math.min(20, Math.max(6, Number(env.WIFI_CODE_LENGTH || 8))),
+      tokenUsages: Math.max(1, Number(env.WIFI_TOKEN_USAGES || 100)),
+      devicesPerToken: Math.max(1, Number(env.WIFI_DEVICES_PER_TOKEN || 1)),
+      tokenShelfDays: Math.max(0, Number(env.WIFI_TOKEN_SHELF_DAYS || 30)),
+      downloadKbps: Number(env.WIFI_DOWNLOAD_KBPS || 0) || null,
+      uploadKbps: Number(env.WIFI_UPLOAD_KBPS || 0) || null,
+      sessionTimeLimitMin: Number(env.WIFI_SESSION_TIME_LIMIT_MIN || 0) || null,
+    },
     sms: { adapter: env.SMS_ADAPTER || "mock", url: env.SMS_API_URL || "", key: env.SMS_API_KEY || "", sender: env.SMS_SENDER || "wifi.et" },
   };
   return cfg;
